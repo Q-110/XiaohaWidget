@@ -29,11 +29,17 @@ struct AccountSetupSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("快捷导入") {
+                Section("快捷导入与复制") {
                     Button {
                         pasteRequestBody()
                     } label: {
-                        Label("粘贴小程序原始请求体", systemImage: "doc.on.clipboard")
+                        Label("粘贴请求体或导出配置", systemImage: "doc.on.clipboard")
+                    }
+
+                    Button {
+                        copyAllConfig()
+                    } label: {
+                        Label("一键复制全部凭证与密钥", systemImage: "doc.on.doc")
                     }
 
                     Button {
@@ -143,18 +149,27 @@ struct AccountSetupSheet: View {
 
     private func pasteRequestBody() {
         guard let raw = UIPasteboard.general.string, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            feedbackMessage = "剪贴板为空，请先复制原始请求体"
+            feedbackMessage = "剪贴板为空，请先复制请求体或导出配置"
             return
         }
         do {
             let obj = try XiaohaCrypto.unwrapResponseObject(raw: raw, aesKey: effectiveAESKeyForImport())
-            guard let parsedToken = obj["token"]?.stringValue, !parsedToken.isEmpty,
-                  let parsedTicket = obj["ticket"]?.stringValue, !parsedTicket.isEmpty else {
-                feedbackMessage = "请求体不含 token / ticket"
+            let parsedToken = obj["token"]?.stringValue ?? ""
+            let parsedTicket = obj["ticket"]?.stringValue ?? ""
+            let parsedAESKey = obj["aesKey"]?.stringValue ?? ""
+            let parsedSignKey = obj["signKey"]?.stringValue ?? ""
+            let hasCredentials = !parsedToken.isEmpty && !parsedTicket.isEmpty
+            let hasKeys = !parsedAESKey.isEmpty || !parsedSignKey.isEmpty
+            guard hasCredentials || hasKeys else {
+                feedbackMessage = "剪贴板内容不含有效凭证或密钥"
                 return
             }
-            token = parsedToken
-            ticket = parsedTicket
+            if !parsedToken.isEmpty {
+                token = parsedToken
+            }
+            if !parsedTicket.isEmpty {
+                ticket = parsedTicket
+            }
             if let parsedBattery = obj["batteryNo"]?.stringValue, !parsedBattery.isEmpty {
                 batteryNo = parsedBattery
             } else if let firstBattery = obj["batteries"]?.arrayValue?.first?.objectValue?["batteryNo"]?.stringValue,
@@ -170,13 +185,57 @@ struct AccountSetupSheet: View {
             if let parsedAppVersion = obj["appVersion"]?.stringValue, !parsedAppVersion.isEmpty {
                 appVersion = parsedAppVersion
             }
-            feedbackMessage = "已填入请求体凭证，核对后点右上角保存"
+            if let parsedHost = obj["host"]?.stringValue, !parsedHost.isEmpty {
+                host = parsedHost
+            }
+            if !parsedAESKey.isEmpty {
+                aesKey = parsedAESKey
+            }
+            if !parsedSignKey.isEmpty {
+                signKey = parsedSignKey
+            }
+            if hasCredentials && hasKeys {
+                feedbackMessage = "已填入账号凭证与协议密钥，核对后点右上角保存"
+            } else if hasCredentials {
+                feedbackMessage = "已填入请求体凭证，核对后点右上角保存"
+            } else {
+                feedbackMessage = "已填入协议密钥与基础配置，请继续补全 Token 与 Ticket"
+            }
         } catch {
             if effectiveAESKeyForImport().isEmpty {
                 feedbackMessage = "检测到密文请求体，请先导入 Scriptable 脚本提取密钥或填写 AES 密钥"
             } else {
                 feedbackMessage = "无法解析请求体 · \(error.localizedDescription)"
             }
+        }
+    }
+
+    private func copyAllConfig() {
+        let candidate = XiaohaSession(
+            batteryNo: batteryNo,
+            token: token,
+            ticket: ticket,
+            cityCode: cityCode,
+            version: version,
+            appVersion: appVersion,
+            host: host,
+            aesKey: aesKey,
+            signKey: signKey
+        )
+        let hasContent = !candidate.batteryNo.isEmpty
+            || !candidate.token.isEmpty
+            || !candidate.ticket.isEmpty
+            || !candidate.effectiveAESKey.isEmpty
+            || !candidate.effectiveSignKey.isEmpty
+        guard hasContent else {
+            feedbackMessage = "当前没有可复制的凭证或密钥"
+            return
+        }
+        do {
+            UIPasteboard.general.string = try candidate.encodedExportString()
+            feedbackMessage = "已复制全部账号凭证与协议密钥，请注意妥善保管"
+        } catch {
+            feedbackMessage = "复制配置失败 · \(error.localizedDescription)"
         }
     }
 

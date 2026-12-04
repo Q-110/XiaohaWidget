@@ -59,6 +59,27 @@ struct XiaohaSession: Codable, Equatable, Sendable {
     var isReadyForRequest: Bool {
         !batteryNo.isEmpty && !token.isEmpty && !ticket.isEmpty && hasProtocolKeys
     }
+
+    /**
+     * 导出包含生效主机与协议密钥的 JSON 文本 便于跨设备一键复制与导入
+     */
+    func encodedExportString() throws -> String {
+        let payload = XiaohaSession(
+            batteryNo: batteryNo,
+            token: token,
+            ticket: ticket,
+            cityCode: cityCode,
+            version: version,
+            appVersion: appVersion,
+            host: effectiveHost,
+            aesKey: effectiveAESKey,
+            signKey: effectiveSignKey
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        let data = try encoder.encode(payload)
+        return String(decoding: data, as: UTF8.self)
+    }
 }
 
 /**

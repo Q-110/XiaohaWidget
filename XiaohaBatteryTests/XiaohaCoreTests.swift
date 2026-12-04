@@ -199,4 +199,27 @@ final class XiaohaCoreTests: XCTestCase {
         XCTAssertEqual(storage.loadLatestSample(), sampleA1)
         XCTAssertEqual(storage.loadWidgetSnapshot(), snapshot)
     }
+
+    func testSessionExportJSONRoundTripWithoutAESKey() throws {
+        let session = XiaohaSession(
+            batteryNo: "TESTBAT001",
+            token: "sample-token",
+            ticket: "sample-ticket",
+            cityCode: "0371",
+            version: "2.1.1",
+            appVersion: "8.0.75",
+            host: "https://switchpowerapi.hellobike.com",
+            aesKey: "0123456789abcdef",
+            signKey: "sample-sign-key-32-chars-example"
+        )
+        let exported = try session.encodedExportString()
+        let parsed = try XiaohaCrypto.unwrapResponseObject(raw: exported, aesKey: "")
+        XCTAssertEqual(parsed["batteryNo"]?.stringValue, "TESTBAT001")
+        XCTAssertEqual(parsed["token"]?.stringValue, "sample-token")
+        XCTAssertEqual(parsed["ticket"]?.stringValue, "sample-ticket")
+        XCTAssertEqual(parsed["cityCode"]?.stringValue, "0371")
+        XCTAssertEqual(parsed["host"]?.stringValue, "https://switchpowerapi.hellobike.com")
+        XCTAssertEqual(parsed["aesKey"]?.stringValue, "0123456789abcdef")
+        XCTAssertEqual(parsed["signKey"]?.stringValue, "sample-sign-key-32-chars-example")
+    }
 }
