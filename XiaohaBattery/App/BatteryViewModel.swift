@@ -15,6 +15,8 @@ final class BatteryViewModel: ObservableObject {
     @Published var recordedSampleCount: Int = 0
     @Published var errorMessage: String?
     @Published var isPresentingSetup: Bool = false
+    @Published var isPresentingPhoneLogin = false
+    @Published private(set) var needsLogin = false
 
     private let storage: BatteryStorage
     private let apiClient: XiaohaAPIClient
@@ -124,6 +126,7 @@ final class BatteryViewModel: ObservableObject {
         try XiaohaCrypto.selfTest()
         try KeychainStore.saveSession(newSession)
         session = newSession
+        needsLogin = false
         errorMessage = nil
         isPresentingSetup = false
         Task { await refresh(includeDetail: true) }
@@ -134,10 +137,32 @@ final class BatteryViewModel: ObservableObject {
         KeychainStore.clearSession()
         storage.clearCaches()
         session = nil
+        needsLogin = false
         latestSample = nil
         lastSavedLatestSignature = nil
         errorMessage = nil
         WidgetCenter.shared.reloadAllTimelines()
+    }
+
+    func activatePhoneSession(_ candidate: XiaohaSession) async throws {
+        let sample = try await apiClient.verifiedBatterySample(for: candidate)
+        try Task.checkCancellation()
+        try KeychainStore.saveSession(candidate)
+        stopRecording()
+        activeStatusTask?.cancel()
+        activeDetailTask?.cancel()
+        session = candidate
+        latestSample = sample
+        errorMessage = nil
+        needsLogin = false
+        lastSavedLatestSignature = nil
+        if (try? storage.saveLatestSample(sample)) != nil {
+            lastSavedLatestSignature = sample.businessSignature()
+        }
+        storage.saveWidgetSnapshot(.from(sample: sample, batteryNo: candidate.batteryNo, lastFetchFailed: false))
+        WidgetCenter.shared.reloadAllTimelines()
+        isPresentingPhoneLogin = false
+        isPresentingSetup = false
     }
 
     func refresh(includeDetail: Bool) async {
@@ -191,6 +216,12 @@ final class BatteryViewModel: ObservableObject {
             }
         }
 
+        guard !statusTask.isCancelled else { return }
+        if collectedErrors.contains(where: { ($0 as? XiaohaAPIError) == .sessionExpired }) {
+            needsLogin = true
+        } else if collectedErrors.isEmpty {
+            needsLogin = false
+        }
         let fatalError = collectedErrors.first { error in
             (error as? XiaohaAPIError)?.isFatalForPolling == true
         }

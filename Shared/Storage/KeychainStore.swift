@@ -19,8 +19,12 @@ enum KeychainStore {
     static func saveSession(_ session: XiaohaSession) throws {
         let data = try JSONEncoder().encode(session)
         if let group = AppGroupResolver.current.groupIdentifier {
-            if write(data: data, accessGroup: group) == errSecSuccess {
-                return
+            let status = write(data: data, accessGroup: group)
+            if status == errSecSuccess { return }
+            if status != errSecMissingEntitlement {
+                throw NSError(domain: NSOSStatusErrorDomain, code: Int(status), userInfo: [
+                    NSLocalizedDescriptionKey: "共享钥匙串保存失败 (\(status))"
+                ])
             }
         }
         let status = write(data: data, accessGroup: nil)
@@ -63,8 +67,9 @@ enum KeychainStore {
     }
 
     private static func write(data: Data, accessGroup: String?) -> OSStatus {
-        delete(accessGroup: accessGroup)
         var query = baseQuery(accessGroup: accessGroup)
+        let updated = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard updated == errSecItemNotFound else { return updated }
         query[kSecValueData as String] = data
         query[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         return SecItemAdd(query as CFDictionary, nil)

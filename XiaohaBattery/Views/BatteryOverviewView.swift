@@ -208,6 +208,17 @@ struct BatteryOverviewView: View {
             .sheet(isPresented: $viewModel.isPresentingSetup) {
                 AccountSetupSheet(viewModel: viewModel)
             }
+            .sheet(isPresented: $viewModel.isPresentingPhoneLogin) {
+                NavigationStack {
+                    PhoneLoginView(viewModel: viewModel, configuration: viewModel.session ??
+                        XiaohaSession(batteryNo: "", token: "", ticket: ""))
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("取消") { viewModel.isPresentingPhoneLogin = false }
+                            }
+                        }
+                }
+            }
             .onAppear {
                 viewModel.onInitialAppear()
             }
@@ -236,6 +247,10 @@ struct BatteryOverviewView: View {
                             .foregroundStyle(.red)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
+                    }
+                    if viewModel.needsLogin {
+                        Button("重新登录") { viewModel.isPresentingPhoneLogin = true }
+                            .font(.subheadline.weight(.semibold))
                     }
                 }
                 .padding(.horizontal, 4)

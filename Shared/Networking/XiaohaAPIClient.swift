@@ -52,7 +52,7 @@ struct XiaohaAPIClient {
         let appVersion: String
         let action: String
         let cityCode: String
-        let batteryNo: String
+        let batteryNo: String?
         let token: String
         let ticket: String
         let chaosChangeBattery: Bool
@@ -63,7 +63,7 @@ struct XiaohaAPIClient {
         options: [.caseInsensitive]
     )
 
-    private let urlSession: URLSession
+    let urlSession: URLSession
 
     init(urlSession: URLSession = .shared) {
         self.urlSession = urlSession
@@ -81,13 +81,36 @@ struct XiaohaAPIClient {
         guard session.isReadyForRequest else {
             throw XiaohaAPIError.missingConfiguration
         }
+        let value = try await requestData(session: session, action: action, batteryNo: session.batteryNo)
+        guard let data = value.objectValue else { throw XiaohaAPIError.invalidBatteryData }
+        if let number = data["batteryNo"]?.stringValue, !number.isEmpty, number != session.batteryNo {
+            throw XiaohaAPIError.batteryMismatch
+        }
+        return data
+    }
+
+    func boundBatteries(session: XiaohaSession) async throws -> [String] {
+        let value = try await requestData(session: session, action: "swp.li.user.battery.list", batteryNo: nil)
+        if value == .null { return [] }
+        guard let items = value.arrayValue else { throw XiaohaAPIError.invalidResponse }
+        var numbers: [String] = []
+        for item in items {
+            guard let number = item.objectValue?["batteryNo"]?.stringValue, !number.isEmpty else {
+                throw XiaohaAPIError.invalidBatteryData
+            }
+            if !numbers.contains(number) { numbers.append(number) }
+        }
+        return numbers
+    }
+
+    private func requestData(session: XiaohaSession, action: String, batteryNo: String?) async throws -> JSONValue {
         let payload = RequestPayload(
             systemCode: "LB64",
             version: session.version,
             appVersion: session.appVersion,
             action: action,
             cityCode: session.cityCode,
-            batteryNo: session.batteryNo,
+            batteryNo: batteryNo,
             token: session.token,
             ticket: session.ticket,
             chaosChangeBattery: true
@@ -161,12 +184,8 @@ struct XiaohaAPIClient {
             }
             throw XiaohaAPIError.apiCode(String(codeNum))
         }
-        guard let payloadData = object["data"]?.objectValue else {
+        guard let payloadData = object["data"] else {
             throw XiaohaAPIError.invalidBatteryData
-        }
-        if let returnedNo = payloadData["batteryNo"]?.stringValue,
-           !returnedNo.isEmpty, returnedNo != session.batteryNo {
-            throw XiaohaAPIError.batteryMismatch
         }
         return payloadData
     }

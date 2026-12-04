@@ -29,6 +29,11 @@ struct AccountSetupSheet: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    NavigationLink("手机号登录") {
+                        PhoneLoginView(viewModel: viewModel, configuration: configuration)
+                    }
+                }
                 Section("快捷导入与复制") {
                     Button {
                         pasteRequestBody()
@@ -274,8 +279,8 @@ struct AccountSetupSheet: View {
         feedbackMessage = hitCount > 0 ? "已从脚本提取 \(hitCount) 项配置" : "未在文本中找到电池或密钥常量"
     }
 
-    private func save() {
-        let candidate = XiaohaSession(
+    private var configuration: XiaohaSession {
+        XiaohaSession(
             batteryNo: batteryNo,
             token: token,
             ticket: ticket,
@@ -286,6 +291,10 @@ struct AccountSetupSheet: View {
             aesKey: aesKey,
             signKey: signKey
         )
+    }
+
+    private func save() {
+        let candidate = configuration
         guard !candidate.batteryNo.isEmpty else {
             feedbackMessage = "请填写电池编号"
             return
