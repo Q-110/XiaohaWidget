@@ -74,7 +74,7 @@ struct BatteryWidgetView: View {
     private static let textPrimary = Color(hex: 0xF8FCFF)
     private static let textMuted = Color(hex: 0xE8F5FF).opacity(0.82)
     private static let unitMuted = Color(hex: 0xE2F2FF).opacity(0.72)
-    private static let greenTint = Color(hex: 0x46F3AE)
+    private static let greenTint = Color(hex: 0x2ED158)
     private static let amberTint = Color(hex: 0xFFE18C)
     private static let voltageIconTint = Color(hex: 0x9AD4FF)
     private static let currentIconTint = Color(hex: 0x75F4BC)
@@ -149,8 +149,8 @@ struct BatteryWidgetView: View {
                     ringColor: ringColor,
                     diameter: 80,
                     lineWidth: 7.5,
-                    valueFontSize: 22,
-                    percentFontSize: 13.5
+                    valueFontSize: 28,
+                    percentFontSize: 17
                 )
 
                 Spacer(minLength: 4)
@@ -250,8 +250,8 @@ struct BatteryWidgetView: View {
                     ringColor: ringColor,
                     diameter: 68,
                     lineWidth: 6.5,
-                    valueFontSize: 18.5,
-                    percentFontSize: 11.5
+                    valueFontSize: 23,
+                    percentFontSize: 14
                 )
 
                 VStack(spacing: 0) {
@@ -410,8 +410,8 @@ struct BatteryWidgetView: View {
                 ringColor: ringColor,
                 diameter: 98,
                 lineWidth: 8.5,
-                valueFontSize: 27,
-                percentFontSize: 16.5
+                valueFontSize: 34,
+                percentFontSize: 21
             )
 
             timeLabel(data: data, fontSize: 13)
@@ -438,7 +438,6 @@ struct BatteryWidgetView: View {
                     .trim(from: 0, to: fraction)
                     .stroke(ringColor, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: isFullColor ? ringColor.opacity(0.30) : .clear, radius: 5, x: 0, y: 0)
                     .widgetAccentable()
             }
 
@@ -448,7 +447,6 @@ struct BatteryWidgetView: View {
                     .monospacedDigit()
                 Text("%")
                     .font(.system(size: percentFontSize, weight: .bold, design: .rounded))
-                    .opacity(0.88)
             }
             .foregroundStyle(ringColor)
             .lineLimit(1)
