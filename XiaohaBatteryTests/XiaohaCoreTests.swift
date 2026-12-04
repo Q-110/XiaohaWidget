@@ -1,0 +1,138 @@
+import XCTest
+@testable import XiaohaBattery
+
+final class XiaohaCoreTests: XCTestCase {
+    func testCryptoSelfTestAndResponseUnwrap() throws {
+        try XiaohaCrypto.selfTest()
+        let key = "0123456789abcdef"
+        let json = #"{"code":0,"data":{"batteryNo":"B123","batteryLife":76}}"#
+        let encrypted = try XiaohaCrypto.encrypt(json, key: key)
+        let unwrapped = try XiaohaCrypto.unwrapResponseObject(raw: "\"\(encrypted)\"", aesKey: key)
+        XCTAssertEqual(unwrapped["code"]?.intValue, 0)
+        XCTAssertEqual(unwrapped["data"]?.objectValue?["batteryLife"]?.intValue, 76)
+    }
+
+    func testCellDelta4mVAndHighlights() {
+        var list = Array(repeating: JSONValue.string("4.027"), count: 20)
+        list[2] = .string("4.029/V")
+        list[13] = .number(4.025)
+        let readings = CellReadings.from(status: [
+            "cellMaxVoltage": .string("4.029/V"),
+            "cellMinVoltage": .string("4.025/V"),
+            "cellVoltageList": .array(list)
+        ])
+        XCTAssertEqual(readings.deltaMV, 4)
+        XCTAssertEqual(readings.highIndices, [3])
+        XCTAssertEqual(readings.lowIndices, [14])
+        XCTAssertEqual(readings.highlight(at: 3), .highest)
+        XCTAssertEqual(readings.highlight(at: 14), .lowest)
+        XCTAssertEqual(readings.highlight(at: 1), .normal)
+    }
+
+    func testTiedExtremesHighlightAllMatchingCells() {
+        var list = Array(repeating: JSONValue.number(4.027), count: 20)
+        list[1] = .number(4.029)
+        list[10] = .number(4.029)
+        list[6] = .number(4.025)
+        list[19] = .number(4.025)
+        let readings = CellReadings.from(status: ["cellVoltageList": .array(list)])
+        XCTAssertEqual(readings.deltaMV, 4)
+        XCTAssertEqual(readings.highIndices, [2, 11])
+        XCTAssertEqual(readings.lowIndices, [7, 20])
+        XCTAssertEqual(readings.highlight(at: 2), .highest)
+        XCTAssertEqual(readings.highlight(at: 11), .highest)
+        XCTAssertEqual(readings.highlight(at: 7), .lowest)
+        XCTAssertEqual(readings.highlight(at: 20), .lowest)
+    }
+
+    func testAllEqualCellsShowZeroWithoutHighlights() {
+        let list = Array(repeating: JSONValue.number(4.025), count: 20)
+        let readings = CellReadings.from(status: ["cellVoltageList": .array(list)])
+        XCTAssertEqual(readings.deltaMV, 0)
+        XCTAssertTrue(readings.isAllEqual)
+        XCTAssertTrue(readings.highIndices.isEmpty)
+        XCTAssertTrue(readings.lowIndices.isEmpty)
+        for index in 1...20 {
+            XCTAssertEqual(readings.highlight(at: index), .normal)
+        }
+    }
+
+    func testMissingCellKeepsOriginalSlotIndices() {
+        var list = Array(repeating: JSONValue.number(4.027), count: 20)
+        list[4] = .null
+        list[5] = .number(4.029)
+        list[15] = .number(4.025)
+        let readings = CellReadings.from(status: ["cellVoltageList": .array(list)])
+        XCTAssertNil(readings.voltage(at: 5))
+        XCTAssertEqual(readings.voltage(at: 6), 4.029)
+        XCTAssertEqual(readings.deltaMV, 4)
+        XCTAssertEqual(readings.highIndices, [6])
+        XCTAssertEqual(readings.lowIndices, [16])
+    }
+
+    func testBusinessSignatureDeduplication() {
+        var listA = Array(repeating: JSONValue.number(4.027), count: 20)
+        listA[0] = .number(4.029)
+        listA[1] = .number(4.025)
+
+        var listB = listA
+        listB[2] = .number(4.028)
+
+        let s1 = BatterySample(
+            at: 1000,
+            status: ["reportTime": .number(1000), "cellVoltageList": .array(listA)],
+            detail: ["batteryLife": .number(76), "batteryLifeTimestamp": .number(1000)]
+        )
+        let s2 = BatterySample(
+            at: 2000,
+            status: ["reportTime": .number(2000), "cellVoltageList": .array(listA)],
+            detail: ["batteryLife": .number(76), "batteryLifeTimestamp": .number(2000)]
+        )
+        let s3 = BatterySample(
+            at: 3000,
+            status: ["reportTime": .number(3000), "cellVoltageList": .array(listB)],
+            detail: ["batteryLife": .number(76), "batteryLifeTimestamp": .number(3000)]
+        )
+        XCTAssertEqual(s1.businessSignature(), s2.businessSignature())
+        XCTAssertNotEqual(s1.businessSignature(), s3.businessSignature())
+        XCTAssertEqual(s1.cells.deltaMV, 4)
+        XCTAssertEqual(s3.cells.deltaMV, 4)
+    }
+
+    func testScriptableConfigExtraction() {
+        let script = """
+        const BATTERY = 'TESTBAT001';
+        const CITY = '0371';
+        const HOST = 'https://switchpowerapi.hellobike.com';
+        const KEY = '0123456789abcdef';
+        const SIGN = 'sample-sign-key';
+        """
+        let extracted = XiaohaCrypto.parseScriptableConfig(from: script)
+        XCTAssertEqual(extracted.batteryNo, "TESTBAT001")
+        XCTAssertEqual(extracted.cityCode, "0371")
+        XCTAssertEqual(extracted.host, "https://switchpowerapi.hellobike.com")
+        XCTAssertEqual(extracted.aesKey, "0123456789abcdef")
+        XCTAssertEqual(extracted.signKey, "sample-sign-key")
+    }
+
+    func testRideStorageAndScriptableImport() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let importRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempRoot)
+            try? FileManager.default.removeItem(at: importRoot)
+        }
+        let rideDir = importRoot.appendingPathComponent("1700000000000", isDirectory: true)
+        try FileManager.default.createDirectory(at: rideDir, withIntermediateDirectories: true)
+        let sample = BatterySample(at: 1700000001000, status: ["voltage": .number(80.54)], detail: ["batteryLife": .number(76)])
+        try JSONEncoder().encode(sample).write(to: rideDir.appendingPathComponent("1700000001000.json"))
+
+        let storage = BatteryStorage(baseURL: tempRoot)
+        let count = try storage.importScriptableItems(from: [importRoot])
+        XCTAssertEqual(count, 1)
+        let rides = storage.listRides()
+        XCTAssertEqual(rides.count, 1)
+        XCTAssertEqual(rides.first?.id, "1700000000000")
+        XCTAssertEqual(storage.loadSample(rideID: "1700000000000", sampleID: "1700000001000"), sample)
+    }
+}

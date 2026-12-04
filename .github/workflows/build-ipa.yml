@@ -1,0 +1,121 @@
+name: Build XiaohaBattery IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Inject optional protocol keys from Secrets
+        env:
+          XIAOHA_AES_KEY: ${{ secrets.XIAOHA_AES_KEY }}
+          XIAOHA_SIGN_KEY: ${{ secrets.XIAOHA_SIGN_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib
+
+          def escape_swift(value: str) -> str:
+              return value.replace("\\", "\\\\").replace('"', '\\"')
+
+          aes = escape_swift(os.environ.get("XIAOHA_AES_KEY", "").strip())
+          sign = escape_swift(os.environ.get("XIAOHA_SIGN_KEY", "").strip())
+          lines = [
+              "import Foundation",
+              "",
+              "/**",
+              " * 编译期注入的协议默认配置 留空时在手机端导入或填写",
+              " */",
+              "enum BuildDefaults {",
+              '    static let defaultHost = "https://switchpowerapi.hellobike.com"',
+              '    static let defaultCityCode = "0371"',
+              '    static let defaultVersion = "2.1.1"',
+              '    static let defaultAppVersion = "8.0.75"',
+              '    static let defaultAppGroup = "group.com.xiaoha.battery"',
+              f'    static let aesKey = "{aes}"',
+              f'    static let signKey = "{sign}"',
+              "}",
+              "",
+          ]
+          pathlib.Path("Shared/Config/BuildDefaults.swift").write_text("\n".join(lines), encoding="utf-8")
+          PY
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Run unit tests on iOS Simulator
+        run: |
+          SIM_ID=$(python3 - <<'PY'
+          import json, subprocess
+          data = json.loads(subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"]))
+          for runtime, devices in sorted(data.get("devices", {}).items(), reverse=True):
+              if "iOS" not in runtime:
+                  continue
+              for dev in devices:
+                  if dev.get("isAvailable") and "iPhone" in dev.get("name", ""):
+                      print(dev["udid"])
+                      raise SystemExit(0)
+          raise SystemExit("No available iPhone Simulator found")
+          PY
+          )
+          xcodebuild test \
+            -project XiaohaBattery.xcodeproj \
+            -scheme XiaohaBattery \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Archive unsigned Release build
+        run: |
+          xcodebuild archive \
+            -project XiaohaBattery.xcodeproj \
+            -scheme XiaohaBattery \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath build/XiaohaBattery.xcarchive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Ad-hoc sign with entitlements and package IPA
+        run: |
+          APP_PATH="build/XiaohaBattery.xcarchive/Products/Applications/XiaohaBattery.app"
+          WIDGET_PATH="${APP_PATH}/PlugIns/XiaohaBatteryWidget.appex"
+          test -d "${APP_PATH}"
+          test -d "${WIDGET_PATH}"
+
+          # 先给内层小组件扩展写入权限声明 再签主 App 确保 SideStore 识别共享 App Group
+          codesign --force --sign - \
+            --entitlements XiaohaBatteryWidget/XiaohaBatteryWidget.entitlements \
+            "${WIDGET_PATH}"
+          codesign --force --sign - \
+            --entitlements XiaohaBattery/XiaohaBattery.entitlements \
+            "${APP_PATH}"
+
+          codesign -d --entitlements :- "${WIDGET_PATH}" | grep -q "com.apple.security.application-groups"
+          codesign -d --entitlements :- "${APP_PATH}" | grep -q "com.apple.security.application-groups"
+
+          rm -rf build/Payload build/XiaohaBattery.ipa
+          mkdir -p build/Payload
+          cp -R "${APP_PATH}" build/Payload/XiaohaBattery.app
+          (cd build && zip -qry XiaohaBattery.ipa Payload)
+          ls -lh build/XiaohaBattery.ipa
+
+      - name: Upload XiaohaBattery.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: XiaohaBattery-ipa
+          path: build/XiaohaBattery.ipa
+          retention-days: 30

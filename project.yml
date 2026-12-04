@@ -1,0 +1,96 @@
+name: XiaohaBattery
+options:
+  bundleIdPrefix: com.xiaoha
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    SWIFT_STRICT_CONCURRENCY: minimal
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+
+targets:
+  XiaohaBattery:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: XiaohaBattery
+        excludes:
+          - Info.plist
+          - XiaohaBattery.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoha.battery
+        PRODUCT_NAME: XiaohaBattery
+        INFOPLIST_FILE: XiaohaBattery/Info.plist
+        CODE_SIGN_ENTITLEMENTS: XiaohaBattery/XiaohaBattery.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        GENERATE_INFOPLIST_FILE: NO
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+    dependencies:
+      - target: XiaohaBatteryWidget
+        embed: true
+        codeSign: false
+
+  XiaohaBatteryWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: XiaohaBatteryWidget
+        excludes:
+          - Info.plist
+          - XiaohaBatteryWidget.entitlements
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoha.battery.widget
+        PRODUCT_NAME: XiaohaBatteryWidget
+        INFOPLIST_FILE: XiaohaBatteryWidget/Info.plist
+        CODE_SIGN_ENTITLEMENTS: XiaohaBatteryWidget/XiaohaBatteryWidget.entitlements
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        APPLICATION_EXTENSION_API_ONLY: YES
+        LD_RUNPATH_SEARCH_PATHS:
+          - "$(inherited)"
+          - "@executable_path/Frameworks"
+          - "@executable_path/../../Frameworks"
+
+  XiaohaBatteryTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: XiaohaBatteryTests
+    dependencies:
+      - target: XiaohaBattery
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xiaoha.battery.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  XiaohaBattery:
+    build:
+      targets:
+        XiaohaBattery: all
+        XiaohaBatteryWidget: all
+        XiaohaBatteryTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - XiaohaBatteryTests
+    archive:
+      config: Release
