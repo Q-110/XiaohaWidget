@@ -200,6 +200,48 @@ final class XiaohaCoreTests: XCTestCase {
         XCTAssertEqual(storage.loadWidgetSnapshot(), snapshot)
     }
 
+    func testWidgetSnapshotCellReadingsCodableAndLegacyFallback() throws {
+        var list = Array(repeating: JSONValue.number(4.135), count: 20)
+        list[2] = .number(4.138)
+        list[10] = .number(4.138)
+        list[4] = .null
+        list[13] = .number(4.134)
+        let sample = BatterySample(
+            at: 1700000001000,
+            status: ["voltage": .number(82.71), "current": .number(6.30), "cellVoltageList": .array(list)],
+            detail: ["batteryLife": .number(82), "chargeStatus": .string("1")]
+        )
+        let snapshot = WidgetSnapshot.from(sample: sample, batteryNo: "TESTBAT001", lastFetchFailed: false)
+        let encoded = try JSONEncoder().encode(snapshot)
+        let decoded = try JSONDecoder().decode(WidgetSnapshot.self, from: encoded)
+        XCTAssertEqual(decoded, snapshot)
+        XCTAssertEqual(decoded.cellReadings?.deltaMV, 4)
+        XCTAssertEqual(decoded.cellReadings?.highIndices, [3, 11])
+        XCTAssertEqual(decoded.cellReadings?.lowIndices, [14])
+        XCTAssertNil(decoded.cellReadings?.voltage(at: 5))
+        XCTAssertEqual(decoded.markingFailed(true).cellReadings, snapshot.cellReadings)
+
+        // 校验旧版本未包含 cellReadings 字段的 JSON 仍可正常解码并回退极值压差
+        let legacyJSON = """
+        {
+          "batteryNo": "TESTBAT001",
+          "soc": 76,
+          "chargeStatus": "0",
+          "voltage": 80.54,
+          "current": 0,
+          "maxCellVoltage": 4.029,
+          "minCellVoltage": 4.025,
+          "fetchedAt": 0,
+          "lastFetchFailed": false
+        }
+        """
+        let legacy = try JSONDecoder().decode(WidgetSnapshot.self, from: Data(legacyJSON.utf8))
+        XCTAssertNil(legacy.cellReadings)
+        XCTAssertEqual(legacy.resolvedCellReadings.high, 4.029)
+        XCTAssertEqual(legacy.resolvedCellReadings.low, 4.025)
+        XCTAssertEqual(legacy.resolvedCellReadings.deltaMV, 4)
+    }
+
     func testSessionExportJSONRoundTripWithoutAESKey() throws {
         let session = XiaohaSession(
             batteryNo: "TESTBAT001",

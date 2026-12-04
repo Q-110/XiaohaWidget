@@ -94,7 +94,7 @@ enum CellHighlight: Equatable, Sendable {
 /**
  * 单体电压解析结果 包含 20 串原位读数 极值 压差及并列高亮串号
  */
-struct CellReadings: Equatable, Sendable {
+struct CellReadings: Codable, Equatable, Sendable {
     let list: [Double?]
     let high: Double?
     let low: Double?
@@ -370,12 +370,62 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     let current: Double?
     let maxCellVoltage: Double?
     let minCellVoltage: Double?
+    let cellReadings: CellReadings?
     let reportedAt: Date?
     let fetchedAt: Date
     let lastFetchFailed: Bool
 
+    init(
+        batteryNo: String,
+        soc: Double?,
+        chargeStatus: String,
+        voltage: Double?,
+        current: Double?,
+        maxCellVoltage: Double?,
+        minCellVoltage: Double?,
+        cellReadings: CellReadings? = nil,
+        reportedAt: Date?,
+        fetchedAt: Date,
+        lastFetchFailed: Bool
+    ) {
+        self.batteryNo = batteryNo
+        self.soc = soc
+        self.chargeStatus = chargeStatus
+        self.voltage = voltage
+        self.current = current
+        self.maxCellVoltage = maxCellVoltage
+        self.minCellVoltage = minCellVoltage
+        self.cellReadings = cellReadings
+        self.reportedAt = reportedAt
+        self.fetchedAt = fetchedAt
+        self.lastFetchFailed = lastFetchFailed
+    }
+
     var isCharging: Bool {
         chargeStatus == "1"
+    }
+
+    /**
+     * 返回用于大号小组件展示的单体读数 缺失明细时回退至最高与最低极值
+     */
+    var resolvedCellReadings: CellReadings {
+        if let cellReadings {
+            return cellReadings
+        }
+        let deltaMV: Int?
+        if let maxCellVoltage, let minCellVoltage, maxCellVoltage >= minCellVoltage {
+            deltaMV = Int((maxCellVoltage * 1000.0).rounded()) - Int((minCellVoltage * 1000.0).rounded())
+        } else {
+            deltaMV = nil
+        }
+        return CellReadings(
+            list: [],
+            high: maxCellVoltage,
+            low: minCellVoltage,
+            deltaMV: deltaMV,
+            highIndices: [],
+            lowIndices: []
+        )
     }
 
     static func from(sample: BatterySample, batteryNo: String, lastFetchFailed: Bool) -> WidgetSnapshot {
@@ -388,6 +438,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
             current: sample.current,
             maxCellVoltage: readings.high,
             minCellVoltage: readings.low,
+            cellReadings: readings,
             reportedAt: sample.widgetReportedDate,
             fetchedAt: sample.fetchedDate,
             lastFetchFailed: lastFetchFailed
@@ -403,9 +454,26 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
             current: current,
             maxCellVoltage: maxCellVoltage,
             minCellVoltage: minCellVoltage,
+            cellReadings: cellReadings,
             reportedAt: reportedAt,
             fetchedAt: fetchedAt,
             lastFetchFailed: failed
+        )
+    }
+
+    func withCellReadings(_ readings: CellReadings?) -> WidgetSnapshot {
+        WidgetSnapshot(
+            batteryNo: batteryNo,
+            soc: soc,
+            chargeStatus: chargeStatus,
+            voltage: voltage,
+            current: current,
+            maxCellVoltage: maxCellVoltage ?? readings?.high,
+            minCellVoltage: minCellVoltage ?? readings?.low,
+            cellReadings: readings,
+            reportedAt: reportedAt,
+            fetchedAt: fetchedAt,
+            lastFetchFailed: lastFetchFailed
         )
     }
 }
