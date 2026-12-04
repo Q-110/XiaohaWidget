@@ -4,7 +4,7 @@ import UIKit
 import WidgetKit
 
 /**
- * 主 App 电池状态与骑行采集调度器 负责手动刷新 1 秒前台轮询去重保存及小组件同步
+ * 主 App 电池状态与骑行采集调度器 负责手动刷新 0.5 秒前台轮询去重保存及小组件同步
  */
 @MainActor
 final class BatteryViewModel: ObservableObject {
@@ -85,12 +85,16 @@ final class BatteryViewModel: ObservableObject {
             pollingTask = Task { [weak self] in
                 guard let self else { return }
                 let needsInitialDetail = self.latestSample?.detail.isEmpty ?? true
-                await self.refresh(includeDetail: needsInitialDetail)
+                Task { @MainActor [weak self] in
+                    await self?.refresh(includeDetail: needsInitialDetail)
+                }
                 while !Task.isCancelled && self.isRecording {
-                    try? await Task.sleep(for: .seconds(1))
+                    try? await Task.sleep(for: .milliseconds(500))
                     guard !Task.isCancelled && self.isRecording else { break }
                     if self.activeStatusTask == nil {
-                        await self.refresh(includeDetail: false)
+                        Task { @MainActor [weak self] in
+                            await self?.refresh(includeDetail: false)
+                        }
                     }
                 }
             }
