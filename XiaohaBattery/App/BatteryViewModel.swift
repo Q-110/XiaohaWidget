@@ -4,7 +4,7 @@ import UIKit
 import WidgetKit
 
 /**
- * 主 App 电池状态与骑行采集调度器 负责手动刷新 0.5 秒前台轮询去重保存及小组件同步
+ * 主 App 电池状态与骑行采集调度器 负责手动刷新 0.5 秒前台轮询全量保存及小组件同步
  */
 @MainActor
 final class BatteryViewModel: ObservableObject {
@@ -22,7 +22,6 @@ final class BatteryViewModel: ObservableObject {
     private var activeDetailTask: Task<[String: JSONValue], Error>?
     private var pollingTask: Task<Void, Never>?
     private var currentRideID: String?
-    private var lastRideSignature: String?
     private var lastSavedLatestSignature: String?
     private var hasStartedInitialLoad = false
 
@@ -75,7 +74,6 @@ final class BatteryViewModel: ObservableObject {
         do {
             let rideID = try storage.createRideSession()
             currentRideID = rideID
-            lastRideSignature = nil
             recordedSampleCount = 0
             isRecording = true
             errorMessage = nil
@@ -109,7 +107,6 @@ final class BatteryViewModel: ObservableObject {
         pollingTask = nil
         isRecording = false
         currentRideID = nil
-        lastRideSignature = nil
         UIApplication.shared.isIdleTimerDisabled = false
     }
 
@@ -212,10 +209,9 @@ final class BatteryViewModel: ObservableObject {
             latestSample = sample
             let signature = sample.businessSignature()
 
-            if isRecording, let rideID = currentRideID, lastRideSignature != signature {
+            if isRecording, let rideID = currentRideID {
                 do {
                     try storage.appendRideSample(sample, toRide: rideID)
-                    lastRideSignature = signature
                     recordedSampleCount += 1
                 } catch {
                     stopRecording()
