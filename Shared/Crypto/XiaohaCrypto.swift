@@ -28,17 +28,6 @@ enum XiaohaCryptoError: LocalizedError, Equatable {
 }
 
 /**
- * 从既有 Scriptable 脚本中提取的配置项
- */
-struct ScriptableExtractedConfig: Equatable {
-    var batteryNo: String?
-    var cityCode: String?
-    var host: String?
-    var aesKey: String?
-    var signKey: String?
-}
-
-/**
  * 小哈接口本地加解密 实现 AES-128-CBC 与 HMAC-SHA1
  */
 enum XiaohaCrypto {
@@ -152,29 +141,6 @@ enum XiaohaCrypto {
             }
         }
         throw XiaohaCryptoError.invalidResponseFormat
-    }
-
-    /**
-     * 从 Scriptable 脚本文本提取电池编号 城市码 接口地址与协议密钥
-     */
-    static func parseScriptableConfig(from scriptText: String) -> ScriptableExtractedConfig {
-        func extractConst(_ name: String) -> String? {
-            let pattern = #"(?:const|let|var)\s+"# + NSRegularExpression.escapedPattern(for: name) + #"\s*=\s*['"]([^'"]+)['"]"#
-            guard let regex = try? NSRegularExpression(pattern: pattern, options: []) else { return nil }
-            let range = NSRange(location: 0, length: scriptText.utf16.count)
-            guard let match = regex.firstMatch(in: scriptText, options: [], range: range),
-                  let valRange = Range(match.range(at: 1), in: scriptText) else {
-                return nil
-            }
-            return String(scriptText[valRange]).trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-        return ScriptableExtractedConfig(
-            batteryNo: extractConst("BATTERY"),
-            cityCode: extractConst("CITY"),
-            host: extractConst("HOST"),
-            aesKey: extractConst("KEY"),
-            signKey: extractConst("SIGN")
-        )
     }
 
     private static func stripBOMAndTrim(_ text: String) -> String {

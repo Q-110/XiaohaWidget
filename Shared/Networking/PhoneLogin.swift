@@ -46,7 +46,6 @@ extension XiaohaAPIClient {
         var candidate = configuration
         candidate.token = token
         candidate.ticket = ticket
-        candidate.host = BuildDefaults.defaultHost
         return candidate
     }
 

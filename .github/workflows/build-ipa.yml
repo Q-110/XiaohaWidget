@@ -20,7 +20,7 @@ jobs:
       - name: Install XcodeGen
         run: brew install xcodegen
 
-      - name: Inject optional protocol keys from Secrets
+      - name: Validate and embed protocol keys
         env:
           XIAOHA_AES_KEY: ${{ secrets.XIAOHA_AES_KEY }}
           XIAOHA_SIGN_KEY: ${{ secrets.XIAOHA_SIGN_KEY }}
@@ -31,6 +31,10 @@ jobs:
           def escape_swift(value: str) -> str:
               return value.replace("\\", "\\\\").replace('"', '\\"')
 
+          if len(os.environ.get("XIAOHA_AES_KEY", "").strip().encode()) != 16:
+              raise SystemExit("XIAOHA_AES_KEY 必须配置为 16 字节")
+          if not os.environ.get("XIAOHA_SIGN_KEY", "").strip():
+              raise SystemExit("缺少 XIAOHA_SIGN_KEY")
           aes = escape_swift(os.environ.get("XIAOHA_AES_KEY", "").strip())
           sign = escape_swift(os.environ.get("XIAOHA_SIGN_KEY", "").strip())
           lines = [

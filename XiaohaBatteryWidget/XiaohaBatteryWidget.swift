@@ -76,8 +76,6 @@ struct BatteryWidgetView: View {
     private static let unitMuted = Color(hex: 0xE2F2FF).opacity(0.72)
     private static let greenTint = Color(hex: 0x46F3AE)
     private static let amberTint = Color(hex: 0xFFE18C)
-    private static let normalRingBlue = Color(hex: 0x87CEFF)
-    private static let lowChargePink = Color(hex: 0xFF95A1)
     private static let voltageIconTint = Color(hex: 0x9AD4FF)
     private static let currentIconTint = Color(hex: 0x75F4BC)
     private static let deltaIconTint = Color(hex: 0xFFD485)
@@ -117,13 +115,7 @@ struct BatteryWidgetView: View {
         let soc = data?.soc ?? 0
         let hasData = data?.soc != nil
         let isCharging = data?.isCharging == true
-        let ringColor: Color = {
-            guard hasData else { return Self.textMuted }
-            if isCharging {
-                return soc <= 20 ? Self.lowChargePink : Self.greenTint
-            }
-            return Self.normalRingBlue
-        }()
+        let ringColor = hasData ? Self.greenTint : Self.textMuted
 
         Group {
             switch family {
@@ -158,8 +150,7 @@ struct BatteryWidgetView: View {
                     diameter: 80,
                     lineWidth: 7.5,
                     valueFontSize: 22,
-                    percentFontSize: 13.5,
-                    chargingFontSize: 9
+                    percentFontSize: 13.5
                 )
 
                 Spacer(minLength: 4)
@@ -208,7 +199,7 @@ struct BatteryWidgetView: View {
             leftRingColumn(data: data, soc: soc, hasData: hasData, isCharging: isCharging, ringColor: ringColor)
                 .frame(width: 118)
 
-            VStack(spacing: 6) {
+            VStack(spacing: 10) {
                 HStack(spacing: 8) {
                     glassMetricTile(
                         symbol: "bolt.circle.fill",
@@ -260,15 +251,14 @@ struct BatteryWidgetView: View {
                     diameter: 68,
                     lineWidth: 6.5,
                     valueFontSize: 18.5,
-                    percentFontSize: 11.5,
-                    chargingFontSize: 8.5
+                    percentFontSize: 11.5
                 )
 
                 VStack(spacing: 0) {
                     HStack(spacing: 8) {
                         timeLabel(data: data, fontSize: 11.5)
                         Spacer(minLength: 8)
-                        compactGlassRefreshButton(size: 26, iconSize: 12)
+                        compactGlassRefreshButton(size: 52, iconSize: 24)
                     }
 
                     Spacer(minLength: 4)
@@ -297,7 +287,7 @@ struct BatteryWidgetView: View {
                         )
                     }
                 }
-                .frame(height: 68)
+                .frame(height: 91)
             }
 
             LinearGradient(
@@ -421,8 +411,7 @@ struct BatteryWidgetView: View {
                 diameter: 98,
                 lineWidth: 8.5,
                 valueFontSize: 27,
-                percentFontSize: 16.5,
-                chargingFontSize: 10.5
+                percentFontSize: 16.5
             )
 
             timeLabel(data: data, fontSize: 13)
@@ -437,8 +426,7 @@ struct BatteryWidgetView: View {
         diameter: CGFloat,
         lineWidth: CGFloat,
         valueFontSize: CGFloat,
-        percentFontSize: CGFloat,
-        chargingFontSize: CGFloat
+        percentFontSize: CGFloat
     ) -> some View {
         let fraction = max(0, min(1, soc / 100.0))
         return ZStack {
@@ -454,30 +442,31 @@ struct BatteryWidgetView: View {
                     .widgetAccentable()
             }
 
-            VStack(spacing: 1) {
-                HStack(alignment: .firstTextBaseline, spacing: 1) {
-                    Text(hasData ? "\(Int(soc.rounded()))" : "—")
-                        .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                    Text("%")
-                        .font(.system(size: percentFontSize, weight: .bold, design: .rounded))
-                        .opacity(0.88)
-                }
-                .foregroundStyle(ringColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.70)
-                .widgetAccentable()
-
-                if isCharging {
-                    Text("充电中")
-                        .font(.system(size: chargingFontSize, weight: .semibold))
-                        .foregroundStyle(Self.textPrimary)
-                        .lineLimit(1)
-                }
+            HStack(alignment: .firstTextBaseline, spacing: 1) {
+                Text(hasData ? "\(Int(soc.rounded()))" : "—")
+                    .font(.system(size: valueFontSize, weight: .bold, design: .rounded))
+                    .monospacedDigit()
+                Text("%")
+                    .font(.system(size: percentFontSize, weight: .bold, design: .rounded))
+                    .opacity(0.88)
             }
+            .foregroundStyle(ringColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.70)
+            .widgetAccentable()
             .padding(.horizontal, lineWidth + 2)
         }
         .frame(width: diameter, height: diameter)
+        .overlay(alignment: .top) {
+            if hasData && isCharging {
+                Image(systemName: "bolt.fill")
+                    .font(.system(size: lineWidth * 2, weight: .bold))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.35), radius: 1)
+                    .offset(y: -lineWidth)
+                    .accessibilityLabel("充电中")
+            }
+        }
     }
 
     private func timeLabel(data: WidgetSnapshot?, fontSize: CGFloat) -> some View {
@@ -717,13 +706,13 @@ struct BatteryWidgetView: View {
     private func glassMetricTile(symbol: String, tint: Color, value: String?, unit: String) -> some View {
         VStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 20, weight: .semibold))
                 .foregroundStyle(tint)
                 .widgetAccentable()
 
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(value ?? "—")
-                    .font(.system(size: 17.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 21, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Self.textPrimary)
                 if value != nil {
@@ -735,7 +724,7 @@ struct BatteryWidgetView: View {
             .lineLimit(1)
             .minimumScaleFactor(0.72)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
     }
 
     private func glassCellRangeTile(maxCell: Double?, minCell: Double?) -> some View {
@@ -743,20 +732,20 @@ struct BatteryWidgetView: View {
             cellLine(symbol: "arrow.up", tint: Self.highCellTint, value: maxCell)
             cellLine(symbol: "arrow.down", tint: Self.lowCellTint, value: minCell)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
     }
 
     private func cellLine(symbol: String, tint: Color, value: Double?) -> some View {
         let formatted = formatValue(value, digits: 3)
         return HStack(spacing: 4) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(tint)
                 .widgetAccentable()
 
             HStack(alignment: .firstTextBaseline, spacing: 2) {
                 Text(formatted ?? "—")
-                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 16, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .foregroundStyle(Self.textPrimary)
                 if formatted != nil {
@@ -773,11 +762,11 @@ struct BatteryWidgetView: View {
     private var glassRefreshTile: some View {
         Button(intent: RefreshBatteryIntent()) {
             glassRefreshCircle(size: 42, iconSize: 18)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity)
     }
 
     private func formatSlotIndices(_ indices: [Int]) -> String {

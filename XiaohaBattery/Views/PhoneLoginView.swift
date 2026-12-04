@@ -5,6 +5,8 @@ struct PhoneLoginView: View {
     let configuration: XiaohaSession
 
     private enum Operation { case send, verify, list, activate }
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("smsResendDeadline") private var resendDeadline = 0.0
     @State private var operation: Operation?
     @State private var mobile = ""
     @State private var code = ""
@@ -16,43 +18,41 @@ struct PhoneLoginView: View {
 
     var body: some View {
         Form {
-            Section("哈啰账号") {
-                TextField("手机号", text: $mobile)
-                    .keyboardType(.numberPad)
-                    .textContentType(.telephoneNumber)
-                    .onChange(of: mobile) { _, _ in
-                        challenge = nil
-                        pendingSession = nil
-                        batteryNumbers = []
-                        selectedNumber = ""
-                        feedback = ""
-                        code = ""
-                    }
-                if pendingSession == nil {
-                    Button(challenge == nil ? "获取验证码" : "重新获取验证码") { operation = .send }
-                        .disabled(mobile.range(of: #"^1[0-9]{10}$"#, options: .regularExpression) == nil)
-                    if challenge != nil {
-                        TextField("短信验证码", text: $code)
-                            .keyboardType(.numberPad)
-                            .textContentType(.oneTimeCode)
-                        Button("验证并查询电池") { operation = .verify }
-                            .disabled(code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    }
-                }
-            }
-            if pendingSession != nil {
-                Section("绑定电池") {
-                    if batteryNumbers.isEmpty {
-                        Button("重新查询绑定电池") { operation = .list }
-                    } else {
-                        Picker("电池编号", selection: $selectedNumber) {
-                            Text("请选择").tag("")
-                            ForEach(batteryNumbers, id: \.self) { Text($0).tag($0) }
+            Section {
+                HStack {
+                    TextField("手机号", text: $mobile)
+                        .keyboardType(.numberPad)
+                        .textContentType(.telephoneNumber)
+                        .onChange(of: mobile) { _, _ in resetVerification() }
+
+                    TimelineView(.periodic(from: .now, by: 1)) { _ in
+                        let seconds = Self.remaining(until: resendDeadline, at: Date())
+                        Button(seconds > 0 ? "\(seconds)s" : (resendDeadline == 0 ? "获取验证码" : "重新获取")) {
+                            let now = Date()
+                            guard operation == nil, Self.remaining(until: resendDeadline, at: now) == 0 else { return }
+                            resendDeadline = now.timeIntervalSince1970 + 60
+                            resetVerification()
+                            operation = .send
                         }
-                        Button("验证并使用此电池") { operation = .activate }
-                            .disabled(selectedNumber.isEmpty)
+                        .buttonStyle(.borderless)
+                        .monospacedDigit()
+                        .disabled(seconds > 0 || mobile.range(of: #"^1[0-9]{10}$"#, options: .regularExpression) == nil)
                     }
                 }
+                TextField("验证码", text: $code)
+                    .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
+                    .disabled(challenge == nil || pendingSession != nil)
+                Button("验证并查询电池") {
+                    operation = pendingSession == nil ? .verify : .list
+                }
+                .disabled(pendingSession == nil && (challenge == nil || code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+                Picker("电池编号", selection: $selectedNumber) {
+                    Text("请选择").tag("")
+                    ForEach(batteryNumbers, id: \.self) { Text($0).tag($0) }
+                }
+                .pickerStyle(.menu)
+                .disabled(batteryNumbers.isEmpty)
             }
             if !feedback.isEmpty {
                 Section {
@@ -64,6 +64,17 @@ struct PhoneLoginView: View {
             }
         }
         .disabled(operation != nil)
+        .safeAreaInset(edge: .bottom) {
+            Button { operation = .activate } label: {
+                Text("确认").frame(maxWidth: .infinity)
+            }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
+                .frame(maxWidth: .infinity)
+                .padding()
+                .background(.bar)
+                .disabled(operation != nil || pendingSession == nil || !batteryNumbers.contains(selectedNumber))
+        }
         .navigationTitle("手机号登录")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: operation) {
@@ -72,16 +83,25 @@ struct PhoneLoginView: View {
         }
     }
 
+    nonisolated static func remaining(until deadline: TimeInterval, at now: Date) -> Int {
+        max(0, Int(ceil(deadline - now.timeIntervalSince1970)))
+    }
+
+    private func resetVerification() {
+        challenge = nil
+        pendingSession = nil
+        batteryNumbers = []
+        selectedNumber = ""
+        feedback = ""
+        code = ""
+    }
+
     @MainActor private func run(_ action: Operation) async {
         let client = XiaohaAPIClient.shared
         var stage = ""
         defer { operation = nil }
         do {
             if action == .send {
-                guard configuration.hasProtocolKeys, configuration.effectiveAESKey.utf8.count == 16 else {
-                    feedback = "请先在账号与配置中导入电池协议密钥"
-                    return
-                }
                 stage = "发送验证码"
                 feedback = "正在发送验证码"
                 let identifier = try await client.sendLoginCode(to: mobile)
@@ -104,22 +124,23 @@ struct PhoneLoginView: View {
             }
             guard var candidate = pendingSession else { return }
             if action != .activate {
+                selectedNumber = ""
+                batteryNumbers = []
                 stage = "查询绑定电池"
                 feedback = "正在查询绑定电池"
                 let numbers = try await client.boundBatteries(session: candidate)
                 try Task.checkCancellation()
                 let choice = try BatteryLoginChoice(numbers: numbers, previous: configuration.batteryNo)
                 batteryNumbers = choice.numbers
-                guard let preferred = choice.preferred else {
-                    feedback = ""
-                    return
-                }
-                selectedNumber = preferred
+                selectedNumber = choice.preferred ?? ""
+                feedback = ""
+                return
             }
             candidate.batteryNo = selectedNumber
             stage = "验证电池并保存登录"
             feedback = "正在验证电池数据"
             try await viewModel.activatePhoneSession(candidate)
+            dismiss()
         } catch {
             if !Task.isCancelled { feedback = "\(stage)失败 · \(error.localizedDescription)" }
         }

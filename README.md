@@ -12,7 +12,7 @@
 ## 1. 使用 GitHub Actions 打包 IPA
 
 1. 在 GitHub 新建仓库（建议私有仓库；公有仓库同样安全，`.gitignore` 已忽略本地旧脚本与凭证）。
-2. 可选：在仓库 `Settings → Secrets and variables → Actions` 新增 `XIAOHA_AES_KEY` 和 `XIAOHA_SIGN_KEY`（也可以不填，装好 App 后在手机上导入旧 Scriptable 脚本即可自动提取）。
+2. 在仓库 Actions Secrets 配置 XIAOHA_AES_KEY（16 字节）和 XIAOHA_SIGN_KEY，打包时自动内置。
 3. 将本目录推送到 `main` 分支，或在 GitHub 的 `Actions → Build XiaohaBattery IPA` 点击 **Run workflow**。
 4. 构建完成后，在运行记录底部的 **Artifacts** 下载 `XiaohaBattery-ipa`，解压得到 `XiaohaBattery.ipa`。
 
@@ -20,7 +20,5 @@
 
 1. 将 `XiaohaBattery.ipa` 传到 iPhone，在 **SideStore** 中点击 `+` 选择安装。
 2. 当 SideStore 提示如何处理 App Extensions 时，选择 **保留扩展（Keep App Extensions）**，以便同时安装桌面小组件并分配共享 App Group。
-3. 首次打开 **小哈智电**，点击左上角设置按钮或「导入小哈凭证」：
-   - 若构建时未配置密钥，点「从 Scriptable 脚本提取电池与密钥」选中原来的脚本即可自动填入。
-   - 复制小程序电池请求体后点「粘贴小程序原始请求体」，或手动填写电池编号、Token 和 Ticket，点右上角「保存」。
+3. 首次打开小哈智电，从账号与配置进入手机号登录，获取并输入短信验证码，查询到绑定电池后选择编号并点「确认」。也可从剪贴板导入账号凭证，点「保存」生效。
 4. 在 iPhone 桌面长按空白处添加「小哈智电」中号小组件。

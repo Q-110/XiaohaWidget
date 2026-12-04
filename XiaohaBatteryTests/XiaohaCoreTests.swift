@@ -99,20 +99,13 @@ final class XiaohaCoreTests: XCTestCase {
         XCTAssertEqual(s3.cells.deltaMV, 4)
     }
 
-    func testScriptableConfigExtraction() {
-        let script = """
-        const BATTERY = 'TESTBAT001';
-        const CITY = '0371';
-        const HOST = 'https://switchpowerapi.hellobike.com';
-        const KEY = '0123456789abcdef';
-        const SIGN = 'sample-sign-key';
-        """
-        let extracted = XiaohaCrypto.parseScriptableConfig(from: script)
-        XCTAssertEqual(extracted.batteryNo, "TESTBAT001")
-        XCTAssertEqual(extracted.cityCode, "0371")
-        XCTAssertEqual(extracted.host, "https://switchpowerapi.hellobike.com")
-        XCTAssertEqual(extracted.aesKey, "0123456789abcdef")
-        XCTAssertEqual(extracted.signKey, "sample-sign-key")
+    func testLegacyAccountIgnoresProtocolConfiguration() throws {
+        let json = #"{"batteryNo":"B1","token":"t","ticket":"k","version":"2","appVersion":"8","cityCode":"0371","host":"legacy","aesKey":"old","signKey":"old"}"#
+        let account = try JSONDecoder().decode(XiaohaSession.self, from: Data(json.utf8))
+        let exported = try account.encodedExportString()
+        let fields = try XiaohaCrypto.unwrapResponseObject(raw: exported, aesKey: "")
+        XCTAssertEqual(fields["batteryNo"]?.stringValue, "B1")
+        XCTAssertEqual(Set(fields.keys), ["batteryNo", "token", "ticket", "cityCode", "version", "appVersion"])
     }
 
     func testRideStorageAndScriptableImport() throws {
@@ -249,10 +242,7 @@ final class XiaohaCoreTests: XCTestCase {
             ticket: "sample-ticket",
             cityCode: "0371",
             version: "2.1.1",
-            appVersion: "8.0.75",
-            host: "https://switchpowerapi.hellobike.com",
-            aesKey: "0123456789abcdef",
-            signKey: "sample-sign-key-32-chars-example"
+            appVersion: "8.0.75"
         )
         let exported = try session.encodedExportString()
         let parsed = try XiaohaCrypto.unwrapResponseObject(raw: exported, aesKey: "")
@@ -260,8 +250,6 @@ final class XiaohaCoreTests: XCTestCase {
         XCTAssertEqual(parsed["token"]?.stringValue, "sample-token")
         XCTAssertEqual(parsed["ticket"]?.stringValue, "sample-ticket")
         XCTAssertEqual(parsed["cityCode"]?.stringValue, "0371")
-        XCTAssertEqual(parsed["host"]?.stringValue, "https://switchpowerapi.hellobike.com")
-        XCTAssertEqual(parsed["aesKey"]?.stringValue, "0123456789abcdef")
-        XCTAssertEqual(parsed["signKey"]?.stringValue, "sample-sign-key-32-chars-example")
+        XCTAssertEqual(Set(parsed.keys), ["batteryNo", "token", "ticket", "cityCode", "version", "appVersion"])
     }
 }

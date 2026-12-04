@@ -10,9 +10,6 @@ struct XiaohaSession: Codable, Equatable, Sendable {
     var cityCode: String
     var version: String
     var appVersion: String
-    var host: String
-    var aesKey: String
-    var signKey: String
 
     init(
         batteryNo: String,
@@ -20,10 +17,7 @@ struct XiaohaSession: Codable, Equatable, Sendable {
         ticket: String,
         cityCode: String = BuildDefaults.defaultCityCode,
         version: String = BuildDefaults.defaultVersion,
-        appVersion: String = BuildDefaults.defaultAppVersion,
-        host: String = BuildDefaults.defaultHost,
-        aesKey: String = "",
-        signKey: String = ""
+        appVersion: String = BuildDefaults.defaultAppVersion
     ) {
         self.batteryNo = batteryNo.trimmingCharacters(in: .whitespacesAndNewlines)
         self.token = token.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -34,50 +28,20 @@ struct XiaohaSession: Codable, Equatable, Sendable {
         self.version = cleanVersion.isEmpty ? BuildDefaults.defaultVersion : cleanVersion
         let cleanAppVersion = appVersion.trimmingCharacters(in: .whitespacesAndNewlines)
         self.appVersion = cleanAppVersion.isEmpty ? BuildDefaults.defaultAppVersion : cleanAppVersion
-        let cleanHost = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.host = cleanHost.isEmpty ? BuildDefaults.defaultHost : cleanHost
-        self.aesKey = aesKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.signKey = signKey.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var effectiveHost: String {
-        host.isEmpty ? BuildDefaults.defaultHost : host
-    }
-
-    var effectiveAESKey: String {
-        aesKey.isEmpty ? BuildDefaults.aesKey : aesKey
-    }
-
-    var effectiveSignKey: String {
-        signKey.isEmpty ? BuildDefaults.signKey : signKey
     }
 
     var hasProtocolKeys: Bool {
-        !effectiveAESKey.isEmpty && !effectiveSignKey.isEmpty
+        BuildDefaults.aesKey.utf8.count == 16 && !BuildDefaults.signKey.isEmpty
     }
 
     var isReadyForRequest: Bool {
         !batteryNo.isEmpty && !token.isEmpty && !ticket.isEmpty && hasProtocolKeys
     }
 
-    /**
-     * 导出包含生效主机与协议密钥的 JSON 文本 便于跨设备一键复制与导入
-     */
     func encodedExportString() throws -> String {
-        let payload = XiaohaSession(
-            batteryNo: batteryNo,
-            token: token,
-            ticket: ticket,
-            cityCode: cityCode,
-            version: version,
-            appVersion: appVersion,
-            host: effectiveHost,
-            aesKey: effectiveAESKey,
-            signKey: effectiveSignKey
-        )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        let data = try encoder.encode(payload)
+        let data = try encoder.encode(self)
         return String(decoding: data, as: UTF8.self)
     }
 }

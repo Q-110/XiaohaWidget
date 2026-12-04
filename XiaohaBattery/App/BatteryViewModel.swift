@@ -161,8 +161,6 @@ final class BatteryViewModel: ObservableObject {
         }
         storage.saveWidgetSnapshot(.from(sample: sample, batteryNo: candidate.batteryNo, lastFetchFailed: false))
         WidgetCenter.shared.reloadAllTimelines()
-        isPresentingPhoneLogin = false
-        isPresentingSetup = false
     }
 
     func refresh(includeDetail: Bool) async {

@@ -124,10 +124,10 @@ struct XiaohaAPIClient {
 
         let timestamp = String(Int64(Date().timeIntervalSince1970 * 1000))
         let nonce = String(Int.random(in: 100_000...999_999))
-        let signature = XiaohaCrypto.hmacSHA1Hex(plain + timestamp + nonce, key: session.effectiveSignKey)
-        let encryptedBody = try XiaohaCrypto.encrypt(plain, key: session.effectiveAESKey)
+        let signature = XiaohaCrypto.hmacSHA1Hex(plain + timestamp + nonce, key: BuildDefaults.signKey)
+        let encryptedBody = try XiaohaCrypto.encrypt(plain, key: BuildDefaults.aesKey)
 
-        guard let url = URL(string: "\(session.effectiveHost)/api?\(action)") else {
+        guard let url = URL(string: "\(BuildDefaults.defaultHost)/api?\(action)") else {
             throw XiaohaAPIError.invalidResponse
         }
         var request = URLRequest(url: url, timeoutInterval: 9)
@@ -165,7 +165,7 @@ struct XiaohaAPIClient {
 
         let object: [String: JSONValue]
         do {
-            object = try XiaohaCrypto.unwrapResponseObject(raw: raw, aesKey: session.effectiveAESKey)
+            object = try XiaohaCrypto.unwrapResponseObject(raw: raw, aesKey: BuildDefaults.aesKey)
         } catch {
             throw XiaohaAPIError.invalidResponse
         }

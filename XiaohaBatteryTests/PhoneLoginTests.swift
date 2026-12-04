@@ -57,8 +57,15 @@ final class PhoneLoginTests: XCTestCase {
     }
 
     private var candidate: XiaohaSession {
-        XiaohaSession(batteryNo: "B1", token: "fixture", ticket: "fixture",
-                      aesKey: String(repeating: "a", count: 16), signKey: "fixture")
+        XiaohaSession(batteryNo: "B1", token: "fixture", ticket: "fixture")
+    }
+
+    func testResendCooldown() {
+        let start = Date(timeIntervalSince1970: 1000)
+        let deadline = start.timeIntervalSince1970 + 60
+        XCTAssertEqual(PhoneLoginView.remaining(until: deadline, at: start), 60)
+        XCTAssertEqual(PhoneLoginView.remaining(until: deadline, at: start.addingTimeInterval(59)), 1)
+        XCTAssertEqual(PhoneLoginView.remaining(until: deadline, at: start.addingTimeInterval(60)), 0)
     }
 
     func testInvalidCode() async throws {
