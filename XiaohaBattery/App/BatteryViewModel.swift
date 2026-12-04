@@ -25,6 +25,10 @@ final class BatteryViewModel: ObservableObject {
     private var lastSavedLatestSignature: String?
     private var hasStartedInitialLoad = false
 
+    var activeRideID: String? {
+        isRecording ? currentRideID : nil
+    }
+
     init(storage: BatteryStorage = .shared, apiClient: XiaohaAPIClient = .shared) {
         self.storage = storage
         self.apiClient = apiClient

@@ -135,4 +135,68 @@ final class XiaohaCoreTests: XCTestCase {
         XCTAssertEqual(rides.first?.id, "1700000000000")
         XCTAssertEqual(storage.loadSample(rideID: "1700000000000", sampleID: "1700000001000"), sample)
     }
+
+    func testRideDeletionOperationsPreserveCaches() throws {
+        let tempRoot = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempRoot)
+        }
+        let storage = BatteryStorage(baseURL: tempRoot)
+
+        let sampleA1 = BatterySample(at: 1700000001000, status: ["voltage": .number(82.10)], detail: ["batteryLife": .number(81)])
+        let sampleA2 = BatterySample(at: 1700000002000, status: ["voltage": .number(82.15)], detail: ["batteryLife": .number(81)])
+        let sampleB1 = BatterySample(at: 1700000011000, status: ["voltage": .number(81.50)], detail: ["batteryLife": .number(79)])
+        let sampleC1 = BatterySample(at: 1700000021000, status: ["voltage": .number(80.90)], detail: ["batteryLife": .number(77)])
+        let sampleD1 = BatterySample(at: 1700000031000, status: ["voltage": .number(80.40)], detail: ["batteryLife": .number(75)])
+
+        try storage.saveLatestSample(sampleA1)
+        let snapshot = WidgetSnapshot(
+            batteryNo: "TESTBAT001",
+            soc: 81,
+            chargeStatus: "1",
+            voltage: 82.10,
+            current: 6.30,
+            maxCellVoltage: 4.138,
+            minCellVoltage: 4.134,
+            reportedAt: Date(timeIntervalSince1970: 1700000001),
+            fetchedAt: Date(timeIntervalSince1970: 1700000001),
+            lastFetchFailed: false
+        )
+        storage.saveWidgetSnapshot(snapshot)
+
+        let rideA = try storage.createRideSession(at: 1700000000000)
+        try storage.appendRideSample(sampleA1, toRide: rideA)
+        try storage.appendRideSample(sampleA2, toRide: rideA)
+        let rideB = try storage.createRideSession(at: 1700000010000)
+        try storage.appendRideSample(sampleB1, toRide: rideB)
+        let rideC = try storage.createRideSession(at: 1700000020000)
+        try storage.appendRideSample(sampleC1, toRide: rideC)
+        let rideD = try storage.createRideSession(at: 1700000030000)
+        try storage.appendRideSample(sampleD1, toRide: rideD)
+
+        XCTAssertEqual(storage.listRides().count, 4)
+
+        // 删除单条采样后 其余样本和目录保留
+        let emptiedAfterFirst = storage.deleteSample(rideID: rideA, sampleID: String(sampleA1.at))
+        XCTAssertFalse(emptiedAfterFirst)
+        XCTAssertNil(storage.loadSample(rideID: rideA, sampleID: String(sampleA1.at)))
+        XCTAssertEqual(storage.loadSample(rideID: rideA, sampleID: String(sampleA2.at)), sampleA2)
+        XCTAssertEqual(storage.listSampleIDs(inRide: rideA), [String(sampleA2.at)])
+
+        // 删除最后一条采样后 自动清理空骑行目录
+        let emptiedAfterLast = storage.deleteSample(rideID: rideA, sampleID: String(sampleA2.at))
+        XCTAssertTrue(emptiedAfterLast)
+        XCTAssertFalse(storage.listRides().map(\.id).contains(rideA))
+        XCTAssertEqual(storage.listRides().count, 3)
+
+        // 批量删除多条骑行记录
+        storage.deleteRides(ids: [rideB, rideC])
+        XCTAssertEqual(storage.listRides().map(\.id), [rideD])
+
+        // 清空全部骑行记录同时保留首页缓存和小组件快照
+        storage.deleteAllRides()
+        XCTAssertTrue(storage.listRides().isEmpty)
+        XCTAssertEqual(storage.loadLatestSample(), sampleA1)
+        XCTAssertEqual(storage.loadWidgetSnapshot(), snapshot)
+    }
 }

@@ -3,6 +3,7 @@ xiaoha-widget-medium-*.js
 xiaoha-widget-medium-*.txt
 本地配置摘录-勿提交.txt
 Config/LocalSecrets.xcconfig
+preview/
 
 # Xcode 与构建产物
 *.xcodeproj/

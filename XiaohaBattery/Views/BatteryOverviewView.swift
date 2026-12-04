@@ -200,7 +200,7 @@ struct BatteryOverviewView: View {
             .navigationDestination(for: OverviewRoute.self) { route in
                 switch route {
                 case .history:
-                    RideHistoryView()
+                    RideHistoryView(viewModel: viewModel)
                 case .moreInfo:
                     MoreBatteryInfoView(sample: viewModel.latestSample)
                 }

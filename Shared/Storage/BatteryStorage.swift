@@ -144,6 +144,41 @@ final class BatteryStorage {
     }
 
     /**
+     * 批量删除多条骑行记录目录
+     */
+    func deleteRides<S: Sequence>(ids: S) where S.Element == String {
+        for id in ids {
+            deleteRide(id: id)
+        }
+    }
+
+    /**
+     * 清空全部骑行记录目录 保留首页最新缓存与小组件快照
+     */
+    func deleteAllRides() {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: ridesRootURL.path) else { return }
+        try? fm.removeItem(at: ridesRootURL)
+    }
+
+    /**
+     * 删除单条采样并在该次骑行删空后清理目录 返回是否已清空此次骑行
+     */
+    @discardableResult
+    func deleteSample(rideID: String, sampleID: String) -> Bool {
+        let fm = FileManager.default
+        let fileURL = ridesRootURL
+            .appendingPathComponent(rideID, isDirectory: true)
+            .appendingPathComponent("\(sampleID).json")
+        try? fm.removeItem(at: fileURL)
+        let isEmptied = listSampleIDs(inRide: rideID).isEmpty
+        if isEmptied {
+            deleteRide(id: rideID)
+        }
+        return isEmptied
+    }
+
+    /**
      * 导入 Scriptable 导出的骑行记录目录或单个 JSON 快照文件
      */
     func importScriptableItems(from urls: [URL]) throws -> Int {
