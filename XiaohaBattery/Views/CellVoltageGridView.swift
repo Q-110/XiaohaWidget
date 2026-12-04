@@ -5,15 +5,26 @@ import SwiftUI
  */
 struct CellVoltageGridView: View {
     let cells: CellReadings
+    var reportedTimeText: String = ""
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("单体电压")
-                .font(.headline)
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 4)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("单体电压")
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 8)
+                if !reportedTimeText.isEmpty {
+                    Text(reportedTimeText)
+                        .font(.footnote.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 4)
 
             VStack(spacing: 12) {
                 HStack(spacing: 12) {

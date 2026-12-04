@@ -9,7 +9,7 @@ enum OverviewRoute: Hashable {
 }
 
 /**
- * 首页与历史快照共用的核心内容区 包含 2x2 总览 20 串单体网格 时间与更多信息入口
+ * 首页与历史快照共用的核心内容区 包含 2x2 总览 20 串单体网格与更多信息入口
  */
 struct BatterySnapshotContent: View {
     let sample: BatterySample?
@@ -49,55 +49,28 @@ struct BatterySnapshotContent: View {
                 )
             }
 
-            CellVoltageGridView(cells: readings)
+            CellVoltageGridView(
+                cells: readings,
+                reportedTimeText: BatteryDateFormatter.detailTime(sample?.reportedDate)
+            )
 
-            VStack(spacing: 0) {
-                HStack(alignment: .top, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("电池上报时间")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(BatteryDateFormatter.detailTime(sample?.reportedDate))
-                            .font(.footnote.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .frame(minHeight: 16, alignment: .leading)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                    VStack(alignment: .trailing, spacing: 3) {
-                        Text("本机读取时间")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(BatteryDateFormatter.detailTime(sample?.fetchedDate))
-                            .font(.footnote.weight(.medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.primary)
-                            .frame(minHeight: 16, alignment: .trailing)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .trailing)
+            if isHistorical {
+                NavigationLink {
+                    MoreBatteryInfoView(sample: sample)
+                } label: {
+                    moreInfoRowLabel
                 }
-                .padding(14)
-
-                Divider()
-                    .padding(.leading, 14)
-
-                if isHistorical {
-                    NavigationLink {
-                        MoreBatteryInfoView(sample: sample)
-                    } label: {
-                        moreInfoRowLabel
-                    }
-                    .buttonStyle(.plain)
-                } else if let onTapMoreInfo {
-                    Button(action: onTapMoreInfo) {
-                        moreInfoRowLabel
-                    }
-                    .buttonStyle(.plain)
+                .buttonStyle(.plain)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            } else if let onTapMoreInfo {
+                Button(action: onTapMoreInfo) {
+                    moreInfoRowLabel
                 }
+                .buttonStyle(.plain)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
     }
 
