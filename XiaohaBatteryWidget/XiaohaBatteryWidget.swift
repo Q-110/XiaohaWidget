@@ -20,7 +20,7 @@ struct BatteryWidgetProvider: TimelineProvider {
             highIndices: [3],
             lowIndices: [14]
         )
-        BatteryWidgetEntry(
+        return BatteryWidgetEntry(
             date: Date(),
             snapshot: WidgetSnapshot(
                 batteryNo: "",
